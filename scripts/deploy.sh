@@ -133,6 +133,7 @@ ufw default allow outgoing
 ufw allow 22/tcp    comment "SSH"
 ufw allow 80/tcp    comment "HTTP (nginx + ACME challenge)"
 ufw allow 443/tcp   comment "HTTPS"
+ufw allow 8080/tcp  comment "HTTPS license validation API (installers)"
 # Port 5000 is NOT opened — gunicorn binds to 127.0.0.1:5000 only
 ufw --force enable
 log "UFW configured:"

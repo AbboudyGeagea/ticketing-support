@@ -31,6 +31,7 @@ def create_app(config_class=Config):
     from app.models import rustdesk_log  # noqa: F401
     from app.models import email_log  # noqa: F401
     from app.models import pm  # noqa: F401
+    from app.models import license_validation  # noqa: F401
 
     from app.blueprints.auth import bp as auth_bp
     from app.blueprints.portal import bp as portal_bp
@@ -39,6 +40,10 @@ def create_app(config_class=Config):
     from app.blueprints.reports import bp as reports_bp
     from app.blueprints.projects import bp as projects_bp
     from app.blueprints.pm import bp as pm_bp
+    from app.blueprints.api import bp as api_bp
+
+    # Machine-to-machine JSON API: no browser session, so no CSRF token.
+    csrf.exempt(api_bp)
 
     app.register_blueprint(auth_bp, url_prefix="/auth")
     app.register_blueprint(portal_bp, url_prefix="/portal")
@@ -47,6 +52,7 @@ def create_app(config_class=Config):
     app.register_blueprint(reports_bp, url_prefix="/reports")
     app.register_blueprint(projects_bp, url_prefix="/projects")
     app.register_blueprint(pm_bp, url_prefix="/pm")
+    app.register_blueprint(api_bp, url_prefix="/api/v1")
 
     from flask import redirect, url_for
 
@@ -237,6 +243,78 @@ def _register_cli(app):
             user.department_id = None
         db.session.commit()
         click.echo(f"Updated {len(to_assign) + len(to_clear)} user(s).")
+
+    def _read_license_file(path):
+        import json
+        try:
+            with open(path, encoding="utf-8-sig") as f:
+                data = json.load(f)
+        except (OSError, ValueError) as exc:
+            raise click.ClickException(f"Cannot read {path}: {exc}")
+        if not isinstance(data, dict):
+            raise click.ClickException(f"{path} is not a license file.")
+        return data
+
+    def _signature_option(signature, license_file):
+        from app.services.license_validation import normalize_signature
+        data = _read_license_file(license_file) if license_file else {}
+        value = normalize_signature(data.get("signature") if license_file else signature)
+        if value is None:
+            raise click.ClickException("Give --file <license.lic> or --signature <128 hex characters>.")
+        return value, data
+
+    @app.cli.command("license-revoke")
+    @click.option("--file", "license_file", type=click.Path(exists=True, dir_okay=False),
+                  help="The issued .lic file to revoke.")
+    @click.option("--signature", help="Or the license's signature (128 hex characters).")
+    @click.option("--note", default="", help="Why it was revoked (kept with the entry).")
+    def license_revoke(license_file, signature, note):
+        """Make the online license check answer "rej" for one license.
+
+        Affects installs from now on only: an already-installed app does not
+        ask the server again. Usage: flask license-revoke --file SITE-PC_..._Permanent-online.lic
+        """
+        from app.models.license_validation import RevokedLicense
+        sig, data = _signature_option(signature, license_file)
+        if RevokedLicense.query.filter_by(signature=sig).first():
+            click.echo("That license is already revoked.")
+            return
+        db.session.add(RevokedLicense(
+            signature=sig,
+            hostname=str(data.get("hostname", ""))[:255] or None,
+            mac=str(data.get("mac", ""))[:64] or None,
+            note=note[:500] or None,
+        ))
+        db.session.commit()
+        click.echo(f"Revoked license {sig[:16]}… {data.get('hostname', '')}".rstrip())
+
+    @app.cli.command("license-unrevoke")
+    @click.option("--file", "license_file", type=click.Path(exists=True, dir_okay=False))
+    @click.option("--signature")
+    def license_unrevoke(license_file, signature):
+        """Remove a license from the revocation list."""
+        from app.models.license_validation import RevokedLicense
+        sig, _ = _signature_option(signature, license_file)
+        deleted = RevokedLicense.query.filter_by(signature=sig).delete()
+        db.session.commit()
+        click.echo("Removed from the revocation list." if deleted else "That license was not revoked.")
+
+    @app.cli.command("license-log")
+    @click.option("--limit", default=30, show_default=True)
+    @click.option("--revoked", is_flag=True, help="List the revocation list instead.")
+    def license_log(limit, revoked):
+        """Show recent online license validations (or the revocation list)."""
+        from app.models.license_validation import LicenseValidationLog, RevokedLicense
+        if revoked:
+            for r in RevokedLicense.query.order_by(RevokedLicense.revoked_at.desc()).limit(limit):
+                click.echo(f"{r.revoked_at:%Y-%m-%d %H:%M}  {r.hostname or '-':<20} {r.mac or '-':<18} "
+                           f"{r.signature[:16]}…  {r.note or ''}")
+            return
+        rows = LicenseValidationLog.query.order_by(LicenseValidationLog.created_at.desc()).limit(limit)
+        for r in rows:
+            click.echo(f"{r.created_at:%Y-%m-%d %H:%M}  {r.decision}  {r.reason_code or '':<18} "
+                       f"{r.license_type or '-':<18} {r.license_hostname or '-':<20} {r.license_mac or '-':<18} "
+                       f"{r.client_ip or ''}  sig {(r.signature or '-')[:16]}")
 
     @app.cli.command("seed-admin")
     @click.argument("email")

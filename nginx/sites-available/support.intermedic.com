@@ -142,3 +142,56 @@ server {
         log_not_found off;
     }
 }
+
+# HTTPS :8080 — Licensed-installer online license validation ONLY.
+# Customer installers call https://support.intermedic.com:8080/api/v1/licenses/validate
+# (the URL is compiled into license_gate.py). They verify the certificate
+# against the Windows trust store and refuse redirects, so this needs a
+# publicly trusted certificate (Let's Encrypt, option A in setup-ssl.sh) — a
+# self-signed one fails every install — and port 8080 must be reachable from
+# customer sites (ufw allow 8080/tcp, plus any edge firewall / port forward).
+server {
+    listen 8080 ssl http2;
+    listen [::]:8080 ssl http2;
+    server_name support.intermedic.com;
+
+    ssl_certificate     /etc/nginx/ssl/cert.pem;
+    ssl_certificate_key /etc/nginx/ssl/key.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_ciphers         ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache   shared:SSL:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+
+    server_tokens off;
+    client_max_body_size 128k;
+
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+
+    access_log /var/log/nginx/support.intermedic.com.license-api.access.log combined;
+    error_log  /var/log/nginx/support.intermedic.com.error.log warn;
+
+    location = /api/v1/licenses/validate {
+        limit_except POST { deny all; }
+        proxy_pass         http://ticketing_app;
+        proxy_http_version 1.1;
+        proxy_set_header   Connection "";
+        proxy_set_header   Host $host;
+        proxy_set_header   X-Real-IP $remote_addr;
+        proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+        # The installer gives up after 12 s.
+        proxy_connect_timeout 5s;
+        proxy_read_timeout    10s;
+        proxy_send_timeout    10s;
+        # Never redirect: the installer treats a redirect as a failure.
+        proxy_redirect     off;
+    }
+
+    # Nothing else of the support desk is reachable on this port.
+    location / {
+        return 404;
+    }
+}

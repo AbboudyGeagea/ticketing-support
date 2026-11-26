@@ -44,6 +44,11 @@ class Config:
     CREDENTIAL_ENCRYPTION_KEY = os.environ.get("CREDENTIAL_ENCRYPTION_KEY", "")
     CREDENTIAL_MASTER_KEY = os.environ.get("CREDENTIAL_MASTER_KEY", "")
 
+    # Licensed-installer online validation (POST /api/v1/licenses/validate).
+    # Empty = the built-in CureHealthTech public key. Public key ONLY, never
+    # the private signing key.
+    LICENSE_PUBLIC_KEY = os.environ.get("LICENSE_PUBLIC_KEY", "")
+
     # File uploads
     UPLOAD_FOLDER = os.environ.get("UPLOAD_FOLDER", "/home/support/ticketing-support/uploads")
     MAX_CONTENT_LENGTH = 10 * 1024 * 1024  # 10 MB

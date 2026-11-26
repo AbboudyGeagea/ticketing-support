@@ -19,3 +19,7 @@ htmlcov/
 migrations/versions/*.py
 uploads/
 nginx/ssl/
+
+# License signing material must never be baked into the image
+license_private_key*
+Licenses_gitignore/
