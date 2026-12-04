@@ -70,7 +70,9 @@ def _redirect_by_role(user):
 
 
 @bp.route("/set-password/<token>", methods=["GET", "POST"])
-@limiter.limit("10 per hour")
+# Only submissions count: mail scanners (Outlook Safe Links) open the link
+# before the user does, and those GETs used to eat the hourly allowance.
+@limiter.limit("10 per hour", methods=["POST"])
 def set_password(token):
     from itsdangerous import URLSafeTimedSerializer, SignatureExpired, BadSignature
     s = URLSafeTimedSerializer(current_app.config["SECRET_KEY"])

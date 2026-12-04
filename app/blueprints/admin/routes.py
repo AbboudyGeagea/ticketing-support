@@ -577,7 +577,13 @@ def resend_invite(user_id):
 @login_required
 @admin_required
 def agent_reset_password(agent_id):
-    edit_agent = User.query.get_or_404(agent_id)
+    # admin_required lets any agent in; only real admins may set someone
+    # else's password (otherwise an agent could take over an admin account).
+    if not current_user.is_admin:
+        abort(403)
+    edit_agent = User.query.filter(
+        User.id == agent_id, User.role.in_(["agent", "admin", "viewer"])
+    ).first_or_404()
     form = ResetPasswordForm()
     if form.validate_on_submit():
         edit_agent.set_password(form.new_password.data)

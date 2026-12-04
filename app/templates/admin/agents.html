@@ -52,10 +52,15 @@
           {{ a.last_login | localtime('%b %d, %Y %H:%M') if a.last_login else 'Never' }}
         </td>
         <td class="px-4 py-3.5 text-right">
-          <form method="POST" action="{{ url_for('admin.resend_invite', user_id=a.id) }}" style="margin:0;">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="submit" class="text-amber-500 hover:text-amber-700 text-xs transition-colors">Send Login Link</button>
-          </form>
+          <div class="flex items-center justify-end gap-3">
+            {% if current_user.is_admin %}
+            <a href="{{ url_for('admin.agent_reset_password', agent_id=a.id) }}" class="text-primary hover:text-primary-dark text-xs transition-colors">Reset Password</a>
+            {% endif %}
+            <form method="POST" action="{{ url_for('admin.resend_invite', user_id=a.id) }}" style="margin:0;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="text-amber-500 hover:text-amber-700 text-xs transition-colors">Send Login Link</button>
+            </form>
+          </div>
         </td>
       </tr>
       {% else %}

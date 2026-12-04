@@ -1,6 +1,6 @@
 from flask_wtf import FlaskForm
 from wtforms import StringField, TextAreaField, SelectField, SelectMultipleField, BooleanField, SubmitField, PasswordField, IntegerField, FloatField
-from wtforms.validators import DataRequired, Email, Length, Optional, ValidationError, URL, NumberRange, Regexp
+from wtforms.validators import DataRequired, Email, Length, Optional, ValidationError, URL, NumberRange, Regexp, EqualTo
 from app.models.user import User
 from app.models.hospital import CREDENTIAL_CATEGORIES
 
@@ -66,6 +66,7 @@ class EditUserForm(FlaskForm):
 
 class ResetPasswordForm(FlaskForm):
     new_password = PasswordField("New Password", validators=[DataRequired(), Length(min=8)])
+    confirm_password = PasswordField("Confirm Password", validators=[DataRequired(), EqualTo("new_password", message="Passwords do not match.")])
     submit = SubmitField("Reset Password")
 
 
