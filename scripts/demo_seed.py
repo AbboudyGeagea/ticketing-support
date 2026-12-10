@@ -9,11 +9,13 @@ docker-compose.demo.yml sets. Deliberately NOT named seed_*.py, because
 scripts/update.sh auto-runs every scripts/seed_*.py on production.
 
 Logins (password for every account: Demo@2026):
-    admin@demo.com                    admin
-    maya.khoury@demo.com              agent (also karim.saad, lina.farah, omar.nassar)
-    joseph.rizk@demo.com              viewer
-    nadia.haddad@cedarvalley.demo     customer (Cedar Valley Medical Center)
-    ahmed.albalushi@alnoor.demo       customer (Al Noor General Hospital)
+    admin@demo.com      admin
+    agent@demo.com      agent (Maya Khoury)
+    agent1@demo.com     agent (Karim Saad)
+    agent2@demo.com     agent (Lina Farah)
+    viewer1@demo.com    viewer (Joseph Rizk)
+    user1@demo.com      customer, Cedar Valley Medical Center (Nadia Haddad)
+    user2@demo.com      customer, Al Noor General Hospital (Ahmed Al-Balushi)
 """
 import os
 import random
@@ -88,20 +90,22 @@ HOSPITALS = {
 }
 
 AGENTS = {
-    "maya": ("Maya Khoury", "maya.khoury@demo.com", "agent", "Senior Support Engineer"),
-    "karim": ("Karim Saad", "karim.saad@demo.com", "agent", "PACS Specialist"),
-    "lina": ("Lina Farah", "lina.farah@demo.com", "agent", "Application Specialist"),
+    "maya": ("Maya Khoury", "agent@demo.com", "agent", "Senior Support Engineer"),
+    "karim": ("Karim Saad", "agent1@demo.com", "agent", "PACS Specialist"),
+    "lina": ("Lina Farah", "agent2@demo.com", "agent", "Application Specialist"),
     "omar": ("Omar Nassar", "omar.nassar@demo.com", "agent", "Field Engineer"),
-    "joseph": ("Joseph Rizk", "joseph.rizk@demo.com", "viewer", "Service Manager"),
+    "joseph": ("Joseph Rizk", "viewer1@demo.com", "viewer", "Service Manager"),
 }
 
+# The 4th field is the full email when it contains "@", else the local part
+# at the hospital's domain.
 CUSTOMERS = {
-    "nadia": ("cedar", "Nadia Haddad", "nadia.haddad", "IT Manager"),
+    "nadia": ("cedar", "Nadia Haddad", "user1@demo.com", "IT Manager"),
     "samir": ("cedar", "Dr. Samir Aoun", "samir.aoun", "Head of Radiology"),
     "rita": ("elias", "Rita Mansour", "rita.mansour", "PACS Administrator"),
     "georges": ("elias", "Georges Khalil", "georges.khalil", "IT Support"),
     "hala": ("north", "Hala Daher", "hala.daher", "Clinic Administrator"),
-    "ahmed": ("alnoor", "Ahmed Al-Balushi", "ahmed.albalushi", "IT Director"),
+    "ahmed": ("alnoor", "Ahmed Al-Balushi", "user2@demo.com", "IT Director"),
     "fatma": ("alnoor", "Fatma Al-Harthy", "fatma.alharthy", "Radiology Supervisor"),
     "yousef": ("gulf", "Yousef Al-Mutairi", "yousef.almutairi", "Operations Manager"),
     "mariam": ("gulf", "Mariam Hassan", "mariam.hassan", "RIS Coordinator"),
@@ -162,7 +166,8 @@ def make_people():
     customers = {}
     for key, (hkey, name, local, title) in CUSTOMERS.items():
         h = hospitals[hkey]
-        u = User(name=name, email=f"{local}@{HOSPITALS[hkey][1]}", role="customer", job_title=title,
+        email = local if "@" in local else f"{local}@{HOSPITALS[hkey][1]}"
+        u = User(name=name, email=email, role="customer", job_title=title,
                  hospital=h, active=True, password_hash=pw_hash, created_at=ago(days=rng.randint(120, 280)),
                  last_login=ago(days=rng.randint(0, 6), hours=rng.randint(0, 20)))
         u.products = list(h.products)
