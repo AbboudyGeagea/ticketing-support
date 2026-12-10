@@ -1,0 +1,73 @@
+# Self-contained demo stack, isolated from the dev stack (own project name,
+# own volumes, own port). Email in/out is disabled; data is fictional.
+#
+#   docker compose -f docker-compose.demo.yml up -d --build
+#   open http://localhost:8090   (logins: see scripts/seed_demo.py)
+#
+# Reset to a fresh demo:  docker compose -f docker-compose.demo.yml down -v
+name: raydesk-demo
+
+x-app-env: &app-env
+  SECRET_KEY: demo-only-not-secret-7f3a9c2e1b8d4f60
+  DATABASE_URL: postgresql://demo:demo@db:5432/demo
+  CELERY_BROKER_URL: redis://redis:6379/0
+  CELERY_RESULT_BACKEND: redis://redis:6379/0
+  FLASK_APP: wsgi.py
+  UPLOAD_FOLDER: /app/uploads
+  APP_BASE_URL: http://localhost:8090
+  LOCAL_TZ_NAME: Asia/Beirut
+  USE_BUNDLED_CSS: "true"
+  # No mail server / Graph credentials: nothing is ever sent from the demo.
+  MAIL_SERVER: ""
+  AZURE_TENANT_ID: ""
+  AZURE_CLIENT_ID: ""
+  AZURE_CLIENT_SECRET: ""
+  O365_MAILBOX: ""
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: demo
+      POSTGRES_USER: demo
+      POSTGRES_PASSWORD: demo
+    volumes:
+      - demo_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U demo -d demo"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build: .
+    restart: unless-stopped
+    environment: *app-env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8090:5000"
+    volumes:
+      # .dockerignore leaves migrations/versions out of the image
+      - ./migrations:/app/migrations:ro
+      - ./scripts:/app/scripts:ro
+    # Uploads go to /app/uploads inside the container (owned by appuser, so
+    # attachments work); they are lost when the container is recreated.
+    command: >
+      sh -c "python scripts/seed_demo.py && gunicorn -c gunicorn.conf.py wsgi:app"
+
+volumes:
+  demo_pgdata:
