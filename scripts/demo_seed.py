@@ -3,6 +3,11 @@
 Used by docker-compose.demo.yml on every start; it does nothing once the demo
 data is in. All hospitals, people and tickets are made up.
 
+NEVER run this against a real database: it deletes all hospitals and resets
+user 1's password. It refuses to run unless DEMO_SEED_ALLOWED=yes, which only
+docker-compose.demo.yml sets. Deliberately NOT named seed_*.py, because
+scripts/update.sh auto-runs every scripts/seed_*.py on production.
+
 Logins (password for every account: Demo@2026):
     admin@demo.com                    admin
     maya.khoury@demo.com              agent (also karim.saad, lina.farah, omar.nassar)
@@ -613,6 +618,8 @@ def make_kb_and_canned(agents):
 # ── Main ──────────────────────────────────────────────────────────────────────
 
 def main():
+    if os.environ.get("DEMO_SEED_ALLOWED") != "yes":
+        sys.exit("[demo] refusing to run: DEMO_SEED_ALLOWED=yes is not set (demo stack only)")
     app = create_app()
     with app.app_context():
         migrate()

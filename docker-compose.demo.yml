@@ -2,7 +2,7 @@
 # own volumes, own port). Email in/out is disabled; data is fictional.
 #
 #   docker compose -f docker-compose.demo.yml up -d --build
-#   open http://localhost:8090   (logins: see scripts/seed_demo.py)
+#   open http://localhost:8090   (logins: see scripts/demo_seed.py)
 #
 # Reset to a fresh demo:  docker compose -f docker-compose.demo.yml down -v
 name: raydesk-demo
@@ -17,6 +17,8 @@ x-app-env: &app-env
   APP_BASE_URL: http://localhost:8090
   LOCAL_TZ_NAME: Asia/Beirut
   USE_BUNDLED_CSS: "true"
+  # scripts/demo_seed.py refuses to run without this (it wipes hospitals)
+  DEMO_SEED_ALLOWED: "yes"
   # No mail server / Graph credentials: nothing is ever sent from the demo.
   MAIL_SERVER: ""
   AZURE_TENANT_ID: ""
@@ -67,7 +69,7 @@ services:
     # Uploads go to /app/uploads inside the container (owned by appuser, so
     # attachments work); they are lost when the container is recreated.
     command: >
-      sh -c "python scripts/seed_demo.py && gunicorn -c gunicorn.conf.py wsgi:app"
+      sh -c "python scripts/demo_seed.py && gunicorn -c gunicorn.conf.py wsgi:app"
 
 volumes:
   demo_pgdata:
