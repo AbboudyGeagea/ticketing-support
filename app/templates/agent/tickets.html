@@ -180,6 +180,7 @@ tr[data-status="{{ slug }}"]:hover { background-color: {{ s.color }}30; }
         <option value="" {% if not filters.source %}selected{% endif %}>All sources</option>
         <option value="portal" {% if filters.source == 'portal' %}selected{% endif %}>Portal</option>
         <option value="email" {% if filters.source == 'email' %}selected{% endif %}>Email</option>
+        <option value="checkmk" {% if filters.source == 'checkmk' %}selected{% endif %}>Checkmk</option>
       </select>
     </div>
     <div>

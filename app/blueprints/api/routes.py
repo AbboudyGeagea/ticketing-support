@@ -5,7 +5,13 @@ POST /api/v1/licenses/validate - the Licensed installer's online license check
 (protocol 1, see app/services/license_validation.py). Published to customers
 as https://support.intermedic.com:8080/api/v1/licenses/validate: nginx's
 port-8080 server exposes only this path.
+
+POST /api/v1/alerts/checkmk - Checkmk notifications become tickets (see
+app/services/checkmk_alerts.py). Accepted only from CHECKMK_ALLOWED_IPS, and
+with "Authorization: Bearer <CHECKMK_TOKEN>" when that token is set.
 """
+import hmac
+import ipaddress
 import logging
 
 from flask import current_app, jsonify, request
@@ -14,6 +20,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.blueprints.api import bp
 from app.extensions import db, limiter
 from app.models.license_validation import LicenseValidationLog, RevokedLicense
+from app.services import checkmk_alerts
 from app.services import license_validation as lv
 
 log = logging.getLogger(__name__)
@@ -109,3 +116,56 @@ def validate_license():
     if reason:
         payload["reason_code"] = reason
     return _json(payload)
+
+
+def _ip_allowed(ip: str, allowed: str) -> bool:
+    try:
+        address = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    for entry in allowed.split(","):
+        entry = entry.strip()
+        if not entry:
+            continue
+        try:
+            if address in ipaddress.ip_network(entry, strict=False):
+                return True
+        except ValueError:
+            log.error("CHECKMK_ALLOWED_IPS has an invalid entry: %r", entry)
+    return False
+
+
+def _checkmk_authorized() -> bool:
+    if not _ip_allowed(_client_ip(), current_app.config.get("CHECKMK_ALLOWED_IPS", "")):
+        return False
+    token = current_app.config.get("CHECKMK_TOKEN", "")
+    if not token:
+        return True
+    sent = request.headers.get("Authorization", "")
+    return hmac.compare_digest(sent.encode(), f"Bearer {token}".encode())
+
+
+@bp.route("/alerts/checkmk", methods=["POST"])
+def checkmk_alert():
+    if not _checkmk_authorized():
+        log.warning("Checkmk alert refused from %s", _client_ip())
+        return _json({"error": "forbidden"}, 403)
+    if request.content_length is not None and request.content_length > MAX_REQUEST_BYTES:
+        return _json({"error": "request_too_large"}, 413)
+
+    try:
+        alert = checkmk_alerts.parse_alert(request.get_json(silent=True))
+        result, ticket = checkmk_alerts.handle_alert(alert)
+    except checkmk_alerts.AlertError as exc:
+        db.session.rollback()
+        log.warning("Checkmk alert rejected (%s): %s", exc.code, request.get_data(as_text=True)[:1000])
+        status = 422 if exc.code == "unknown_location" else 400
+        return _json({"error": exc.code}, status)
+    except SQLAlchemyError:
+        db.session.rollback()
+        log.exception("Checkmk alert could not be saved")
+        return _json({"error": "unavailable"}, 503)
+
+    log.info("Checkmk %s %s/%s -> %s %s", alert.notification_type, alert.host,
+             alert.service or "-", result, ticket.ref if ticket else "-")
+    return _json({"result": result, "ticket": ticket.ref if ticket else None})

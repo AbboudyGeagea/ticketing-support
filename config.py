@@ -49,6 +49,13 @@ class Config:
     # the private signing key.
     LICENSE_PUBLIC_KEY = os.environ.get("LICENSE_PUBLIC_KEY", "")
 
+    # Checkmk alerts -> tickets (POST /api/v1/alerts/checkmk).
+    # Comma-separated IPs/CIDRs allowed to post; the token is optional.
+    CHECKMK_ALLOWED_IPS = os.environ.get("CHECKMK_ALLOWED_IPS", "127.0.0.1,::1")
+    CHECKMK_TOKEN = os.environ.get("CHECKMK_TOKEN", "")
+    # Hospital name used when an alert's "location" matches no hospital name.
+    CHECKMK_DEFAULT_HOSPITAL = os.environ.get("CHECKMK_DEFAULT_HOSPITAL", "")
+
     # File uploads
     UPLOAD_FOLDER = os.environ.get("UPLOAD_FOLDER", "/home/support/ticketing-support/uploads")
     MAX_CONTENT_LENGTH = 10 * 1024 * 1024  # 10 MB

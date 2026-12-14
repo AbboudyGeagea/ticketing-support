@@ -106,8 +106,9 @@ class Ticket(db.Model):
     status = db.Column(db.String(20), nullable=False, default=STATUS_NEW)
     priority = db.Column(db.String(20), nullable=False, default=PRIORITY_MEDIUM)
     type = db.Column(db.String(20), nullable=False, default=TYPE_PROBLEM)
-    source = db.Column(db.String(20), default="portal")  # portal | email
+    source = db.Column(db.String(20), default="portal")  # portal | email | agent | checkmk
     email_thread_id = db.Column(db.String(500))  # Graph API conversationId
+    alert_key = db.Column(db.String(255), nullable=True, index=True)  # monitoring: "host|service"
     created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     closed_at = db.Column(db.DateTime)
