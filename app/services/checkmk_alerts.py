@@ -225,6 +225,8 @@ def handle_alert(alert: Alert) -> tuple[str, Ticket | None]:
     noted or ignored. Commits."""
     ticket = _open_ticket(alert)
     server = monitored_servers.find_mapped(alert.host, alert.ip)
+    if server is not None:
+        alert.location = ""   # one fixed text for all of Checkmk; the mapping knows the hospital
     monitored_servers.touch(server or monitored_servers.register_unmapped(alert.host, alert.ip))
 
     if not alert.is_problem:

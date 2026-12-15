@@ -78,6 +78,12 @@ def test_cloned_hostname_goes_to_each_hospital(app, load):
     assert wakim.hospital.name == "Wakim"
 
 
+def test_location_is_shown_only_for_an_unmapped_server(app, load):
+    load()
+    assert "Location" not in ticket(send(app, location="Office")).messages.first().body
+    assert "Location: Office" in ticket(send(app, ip="10.9.9.9", location="Office")).messages.first().body
+
+
 def test_recovery_only_notes_the_right_clone(app, load):
     load()
     pf, wakim = ticket(send(app)), ticket(send(app, ip="10.2.0.1"))
