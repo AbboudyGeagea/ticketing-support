@@ -320,7 +320,8 @@ def _register_cli(app):
     @app.cli.command("import-monitored-servers")
     @click.argument("csv_file", type=click.Path(exists=True, dir_okay=False))
     @click.option("--dry-run", is_flag=True, help="Check the file and show the counts without saving.")
-    def import_monitored_servers(csv_file, dry_run):
+    @click.option("--create-products", is_flag=True, help="Create products that do not exist yet.")
+    def import_monitored_servers(csv_file, dry_run, create_products):
         """Load the Checkmk server -> hospital/product mapping from a CSV.
 
         Columns: hostname,ip,hospital,product,description,rustdesk_id. Safe to
@@ -328,12 +329,14 @@ def _register_cli(app):
         """
         from app.services.monitored_servers import MappingImportError, import_csv
         try:
-            result = import_csv(csv_file, dry_run=dry_run)
+            result = import_csv(csv_file, dry_run=dry_run, create_products=create_products)
         except MappingImportError as exc:
             raise click.ClickException("Nothing imported:\n  " + "\n  ".join(exc.problems))
         click.echo(("DRY RUN - nothing saved. " if dry_run else "") +
                    f"{result['created']} created, {result['updated']} updated, "
                    f"{result['moved_tickets']} open ticket(s) re-filed.")
+        if result["new_products"]:
+            click.echo("New products: " + ", ".join(result["new_products"]))
 
     @app.cli.command("seed-admin")
     @click.argument("email")

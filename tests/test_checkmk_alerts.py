@@ -129,6 +129,16 @@ def test_import_is_all_or_nothing_and_repeatable(app, load):
     assert MonitoredServer.query.count() == 3
 
 
+def test_import_can_create_products(app, load):
+    text = CSV + "pfeis,10.1.0.2,PF,EIS,,\npfeis2,10.1.0.3,PF,eis,,\n"
+    assert "no product named 'EIS'" in load(text).output
+    assert "New products: EIS" in load(text, "--create-products", "--dry-run").output
+    assert Product.query.count() == 1
+    load(text, "--create-products")
+    assert Product.query.count() == 2
+    assert ticket(send(app, host="pfeis2", ip="10.1.0.3")).product.name == "EIS"
+
+
 def test_customers_see_checkmk_tickets_only_when_enabled(app, load):
     from app.services.email_outbound import _get_hospital_department_users
     load()

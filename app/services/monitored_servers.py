@@ -72,12 +72,15 @@ def move_open_tickets(servers) -> int:
     return moved
 
 
-def import_csv(path: str, dry_run: bool = False) -> dict:
+def import_csv(path: str, dry_run: bool = False, create_products: bool = False) -> dict:
     """Load CSV_COLUMNS rows, updating servers that already exist. All or
-    nothing: any bad row raises MappingImportError. Blank cells keep existing values."""
+    nothing: any bad row raises MappingImportError. Blank cells keep existing values.
+
+    create_products adds products that do not exist yet. They are not linked to
+    the hospitals, which would put them in the PM checkups and ticket forms."""
     hospitals = _by_name(Hospital)
     products = _by_name(Product)
-    problems, rows, seen = [], [], set()
+    problems, rows, seen, new_products = [], [], set(), {}
 
     with open(path, newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle)
@@ -97,7 +100,10 @@ def import_csv(path: str, dry_run: bool = False) -> dict:
             if row["hospital"].lower() not in hospitals:
                 problems.append(f"line {line}: no hospital named {row['hospital']!r}")
             if row["product"] and row["product"].lower() not in products:
-                problems.append(f"line {line}: no product named {row['product']!r}")
+                if create_products:
+                    new_products.setdefault(row["product"].lower(), row["product"][:200])
+                else:
+                    problems.append(f"line {line}: no product named {row['product']!r}")
             key = (row["hostname"], row["ip"])
             if key in seen:
                 problems.append(f"line {line}: duplicate {row['hostname']} {row['ip']}")
@@ -106,7 +112,14 @@ def import_csv(path: str, dry_run: bool = False) -> dict:
     if problems:
         raise MappingImportError(problems)
 
-    result = {"created": 0, "updated": 0, "moved_tickets": 0}
+    for key, name in new_products.items():
+        product = Product(name=name, active=True)
+        db.session.add(product)
+        db.session.flush()
+        products[key] = product.id
+
+    result = {"created": 0, "updated": 0, "moved_tickets": 0,
+              "new_products": sorted(new_products.values())}
     servers = []
     for row in rows:
         server = MonitoredServer.query.filter_by(hostname=row["hostname"], ip=row["ip"]).first()
