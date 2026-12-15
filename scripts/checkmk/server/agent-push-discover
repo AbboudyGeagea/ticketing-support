@@ -1,0 +1,10 @@
+#!/bin/bash
+# Cron, every 2 minutes: finds the services of servers that sent their first data.
+changed=
+for file in "$OMD_ROOT"/var/agent_push/*; do
+    host=$(basename "$file")
+    [ -f "$file" ] && [ ! -s "$OMD_ROOT/var/check_mk/autochecks/$host.mk" ] || continue
+    cmk --list-hosts | grep -qxF -- "$host" || continue
+    cmk -I "$host" && changed=1
+done
+[ -z "$changed" ] || cmk -O

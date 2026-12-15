@@ -1,0 +1,32 @@
+#!/bin/bash
+# agent-push-add HOST IP: adds HOST to the "Hospitals" folder and prints the command to run
+# there. HOST and IP (the private one) must be as in the ticketing app's Monitored Servers.
+# Run as the Checkmk site user. No ticket is opened before the server's first data arrives.
+set -euo pipefail
+[ $# -eq 2 ] || { echo "usage: agent-push-add HOST IP" >&2; exit 1; }
+cmk --list-hosts | grep -qxF -- "$1" && { echo "$1 exists already; new key: agent-push-key $1" >&2; exit 1; }
+python3 - "$1" "$2" <<'PY'
+import ipaddress, os, re, sys, time
+from pathlib import Path
+from cmk.ccc import store
+host, ip = sys.argv[1], str(ipaddress.ip_address(sys.argv[2]))
+if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", host):
+    sys.exit("Bad host name")
+path = Path(os.environ["OMD_ROOT"]) / "etc/check_mk/conf.d/wato/hospitals/hosts.mk"
+names = ("host_tags", "host_labels", "ipaddresses", "host_attributes", "folder_attributes")
+data = store.load_mk_file(path, default={"all_hosts": [], **{n: {} for n in names}}, lock=True)
+now = time.time()
+data["all_hosts"].append(host)
+data["host_tags"][host] = {
+    "site": os.environ["OMD_SITE"], "address_family": "ip-v4-only", "ip-v4": "ip-v4", "agent": "cmk-agent",
+    "tcp": "tcp", "checkmk-agent": "checkmk-agent", "piggyback": "auto-piggyback", "snmp_ds": "no-snmp",
+    "criticality": "prod", "networking": "lan"}
+data["host_labels"][host] = {}
+data["ipaddresses"][host] = ip
+data["host_attributes"][host] = {
+    "ipaddress": ip, "meta_data": {"created_at": now, "created_by": None, "updated_at": now}}
+store.save_mk_file(path, "# Created by HostStorage\n\n" + f"all_hosts += {data['all_hosts']!r}\n\n"
+                   + "\n\n".join(f"{n}.update({data[n]!r})" for n in names) + "\n", add_header=False)
+PY
+cmk -O >/dev/null
+agent-push-key "$1"

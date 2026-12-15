@@ -1,0 +1,18 @@
+#!/bin/bash
+# agent-push-key HOST: new key for HOST (an older one stops working), and the command that
+# installs the sender there. Run as the Checkmk site user.
+set -euo pipefail
+host="${1:?usage: agent-push-key HOST}"
+[[ "$host" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || { echo "Bad host name" >&2; exit 1; }
+cmk --list-hosts | grep -qxF -- "$host" || { echo "Add $host in Checkmk first" >&2; exit 1; }
+keys="$OMD_ROOT/etc/agent_push/keys"
+mkdir -p -m 700 "$keys"
+{ grep -lxF -- "$host" "$keys"/* 2>/dev/null || true; } | xargs -r rm -f --
+key=$(openssl rand -hex 24)
+(umask 077; echo "$host" > "$keys/$(printf %s "$key" | sha256sum | cut -d' ' -f1)")
+base="https://monitoring.intermedic.com/monitoring/push/files"
+cat <<TXT
+On $host, in PowerShell as administrator:
+
+[Net.ServicePointManager]::SecurityProtocol = 3072; (New-Object Net.WebClient).DownloadFile('$base/checkmk_push.ps1', "\$env:TEMP\\checkmk_push.ps1"); powershell -ExecutionPolicy Bypass -File "\$env:TEMP\\checkmk_push.ps1" -Install -Key $key
+TXT

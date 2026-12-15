@@ -1,0 +1,15 @@
+#!/bin/bash
+# Prints the last data HOST sent. Checkmk runs this instead of connecting to the host
+# (rule "Individual program call instead of agent access").
+MAX_AGE=300
+file="$OMD_ROOT/var/agent_push/$1"
+if [ ! -r "$file" ]; then
+    echo "No data received from this server yet" >&2
+    exit 1
+fi
+age=$(( $(date +%s) - $(stat -c %Y "$file") ))
+if [ "$age" -gt "$MAX_AGE" ]; then
+    echo "No data from this server for $(( age / 60 )) minutes: it is off, or it lost its connection" >&2
+    exit 1
+fi
+exec cat "$file"
