@@ -81,13 +81,21 @@ def env(monkeypatch):
     pm_service.clear_alert_cache()
 
 
+def backup(state=0, output="last good backup 5 h ago", **kw):
+    """Also makes "DB backup" automatic, so that no check is left for an agent."""
+    PMCheck.query.filter_by(name="DB backup").one().checkmk_services = "^RMAN backup$"
+    db.session.commit()
+    return service("RMAN backup", state, output, **kw)
+
+
 def results(checkup=None):
     checkup = checkup or PMCheckup.query.one()
     return {r.check_name: r for r in checkup.results}
 
 
 def test_due_pm_is_filled_submitted_and_mailed_to_agents_only(env):
-    env.services = [disk("C", 34.03), disk("D", 85), service("Service VuePACS"), service("Service Summary", 2)]
+    env.services = [disk("C", 34.03), disk("D", 85), service("Service VuePACS"), service("Service Summary", 2),
+                    backup()]
     out = env.run()
     assert out.exit_code == 0, out.output
     checkup = PMCheckup.query.one()
@@ -96,12 +104,12 @@ def test_due_pm_is_filled_submitted_and_mailed_to_agents_only(env):
     assert (r["Free storage"].status, r["Free storage"].readings[0].display) == ("attention", "15%")
     assert "Filesystem C:/: 66% free" in r["Free storage"].comment
     assert (r["Services"].status, r["Services"].comment) == ("normal", "1 service(s) OK")
-    assert (r["DB backup"].status, r["DB backup"].comment) == ("na", "Not checked automatically.")
+    assert (r["DB backup"].status, r["DB backup"].comment) == ("normal", "1 service(s) OK")
 
     (mail,) = env.sent
     assert [x["emailAddress"]["address"] for x in mail["toRecipients"]] == ["agent@x.y"]
     assert mail["subject"].startswith("[PM Report] PF")
-    assert "1 not checked automatically" in mail["body"]["content"]
+    assert "to check manually" not in mail["body"]["content"]
     book = openpyxl.load_workbook(io.BytesIO(base64.b64decode(mail["attachments"][0]["contentBytes"])))
     assert "Checkmk (automatic)" in book.active["A2"].value
 
@@ -109,8 +117,46 @@ def test_due_pm_is_filled_submitted_and_mailed_to_agents_only(env):
     assert PMCheckup.query.count() == 1 and len(env.sent) == 1
 
 
+def login(env):
+    admin = User(name="Admin", email="admin@x.y", role="admin", active=True)
+    admin.set_password("Passw0rd!")
+    db.session.add(admin)
+    db.session.commit()
+    client = env.app.test_client()
+    client.post("/auth/login", data={"email": "admin@x.y", "password": "Passw0rd!"})
+    return client
+
+
+def test_manual_checks_are_left_for_an_agent_who_submits_the_pm(env):
+    env.services = [disk("C", 95), service("Service VuePACS")]
+    assert "draft, 1 check(s) left for an agent" in env.run().output
+    checkup = PMCheckup.query.one()
+    r = results(checkup)
+    assert (checkup.status, r["Free storage"].status, r["DB backup"].status) == ("draft", "alert", None)
+    (mail,) = env.sent
+    assert "1 check(s) to complete, 1 alert(s)" in mail["subject"] and "attachments" not in mail
+    assert "To do" in mail["body"]["content"] and "Excel" not in mail["body"]["content"]
+    assert "open draft" in env.run().output and len(env.sent) == 1   # the next day: no second PM or email
+
+    client = login(env)
+    form = {f"status_{x.id}": x.status or "" for x in checkup.results} | {"action": "submit"}
+    form |= {f"reading_{rd.id}": rd.value for x in checkup.results for rd in x.readings}
+    client.post(f"/pm/{checkup.id}", data=form)
+    db.session.refresh(checkup)
+    assert checkup.status == "draft"
+    client.post(f"/pm/{checkup.id}", data={**form, f"status_{r['DB backup'].id}": "normal"})
+    db.session.refresh(checkup)
+    assert (checkup.status, checkup.performer_name) == ("submitted", "Admin")
+
+
+def test_failed_backup_is_an_alert(env):
+    env.services = [disk("C", 10), service("Service VuePACS"), backup(2, "last RMAN run failed: ORA-19502")]
+    env.run()
+    assert results()["DB backup"].status == "alert" and "ORA-19502" in results()["DB backup"].comment
+
+
 def test_problems_are_never_reported_normal(env):
-    env.services = [disk("C", 95), service("Service VuePACS", 2, "stopped")]
+    env.services = [disk("C", 95), service("Service VuePACS", 2, "stopped"), backup()]
     env.run()
     assert (results()["Free storage"].status, results()["Services"].status) == ("alert", "alert")
     assert "1 alert" not in env.sent[0]["subject"] and "2 alert(s)" in env.sent[0]["subject"]
@@ -153,7 +199,7 @@ def test_dry_run_saves_and_sends_nothing(env):
 
 
 def test_force_runs_before_the_due_date(env):
-    env.services = [disk("C", 34)]
+    env.services = [disk("C", 34), service("Service VuePACS"), backup()]
     env.run()
     assert "0 hospital(s)" in env.run("--hospital", "pf").output
     assert "submitted" in env.run("--hospital", "pf", "--force").output
@@ -161,7 +207,7 @@ def test_force_runs_before_the_due_date(env):
 
 
 def test_due_again_after_the_interval(env):
-    env.services = [disk("C", 34)]
+    env.services = [disk("C", 34), service("Service VuePACS"), backup()]
     env.run()
     PMCheckup.query.one().check_date = pm_service.local_today() - timedelta(days=40)
     db.session.commit()
@@ -179,19 +225,14 @@ def test_shared_installation_uses_the_linked_hospitals_servers(env):
     sjh = Hospital(name="SJH", active=True, products=[env.pacs])
     db.session.add_all([sjh, SharedInstallation(name="s", product_id=env.pacs.id, hospitals=[env.pf, sjh])])
     db.session.commit()
-    env.services = [disk("C", 34)]
+    env.services = [disk("C", 34), service("Service VuePACS"), backup()]
     assert "SJH: submitted" in env.run().output
 
 
 def test_pages_show_automatic_checkups_and_pattern_is_validated(env):
-    env.services = [disk("C", 34)]
+    env.services = [disk("C", 34), service("Service VuePACS"), backup()]
     env.run()
-    admin = User(name="Admin", email="admin@x.y", role="admin", active=True)
-    admin.set_password("Passw0rd!")
-    db.session.add(admin)
-    db.session.commit()
-    client = env.app.test_client()
-    client.post("/auth/login", data={"email": "admin@x.y", "password": "Passw0rd!"})
+    client = login(env)
     checkup_id = PMCheckup.query.one().id
     for path in ("/pm/", f"/pm/{checkup_id}", f"/pm/{checkup_id}/print"):
         assert "Checkmk (automatic)" in client.get(path).text, path

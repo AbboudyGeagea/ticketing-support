@@ -5,13 +5,13 @@
 {% set colors = {'alert': '#b91c1c', 'attention': '#92400e', 'normal': '#166534', 'na': '#64748b'} %}
 <div style="max-width:680px;margin:0 auto;background:#fff;border-radius:8px;border:1px solid #e2e8f0;overflow:hidden;">
   <div style="background:#0f172a;padding:24px 28px;">
-    <h1 style="color:#fff;margin:0;font-size:18px;font-weight:600;">PM report: {{ checkup.hospital.name }}</h1>
+    <h1 style="color:#fff;margin:0;font-size:18px;font-weight:600;">{{ 'PM to complete' if to_do else 'PM report' }}: {{ checkup.hospital.name }}</h1>
     <p style="color:#cbd5e1;margin:4px 0 0;font-size:14px;">{{ checkup.check_date.strftime('%d %b %Y') }}, {{ checkup.performer_name }}</p>
   </div>
   <div style="padding:28px;">
     <p style="color:#374151;margin:0 0 16px;font-size:14px;">
       {{ counts.alert }} alert, {{ counts.attention }} need attention, {{ counts.normal }} normal.
-      {% if counts.na %}<strong>{{ counts.na }} not checked automatically.</strong>{% endif %}
+      {% if to_do %}<strong>{{ to_do }} to check manually.</strong>{% endif %}
     </p>
     <table style="width:100%;border-collapse:collapse;font-size:13px;">
       {% for product, results in groups %}
@@ -19,7 +19,7 @@
       {% for r in results %}
       <tr>
         <td style="padding:8px;border-bottom:1px solid #f1f5f9;color:#111827;vertical-align:top;">{{ r.check_name }}</td>
-        <td style="padding:8px;border-bottom:1px solid #f1f5f9;color:{{ colors.get(r.status, '#64748b') }};font-weight:600;vertical-align:top;white-space:nowrap;">{{ r.status_label }}</td>
+        <td style="padding:8px;border-bottom:1px solid #f1f5f9;color:{{ colors.get(r.status, '#64748b') }};font-weight:600;vertical-align:top;white-space:nowrap;">{{ r.status_label if r.status else 'To do' }}</td>
         <td style="padding:8px;border-bottom:1px solid #f1f5f9;color:#374151;vertical-align:top;">
           {% for rd in r.readings if rd.value %}<div>{{ rd.label }}: <strong>{{ rd.display }}</strong></div>{% endfor %}
           {% if r.comment %}<div style="color:#64748b;white-space:pre-wrap;">{{ r.comment }}</div>{% endif %}
@@ -28,7 +28,7 @@
       {% endfor %}
       {% endfor %}
     </table>
-    <p style="margin:20px 0;color:#374151;font-size:13px;">The Excel report is attached. Review it before forwarding it to the hospital: it lists server names and IPs.</p>
+    <p style="margin:20px 0;color:#374151;font-size:13px;">{% if to_do %}Checkmk filled the other checks. Open the checkup, complete the ones marked "To do", then submit it.{% else %}The Excel report is attached. Review it before forwarding it to the hospital: it lists server names and IPs.{% endif %}</p>
     <a href="{{ checkup_url }}" style="display:inline-block;background:#0f172a;color:#fff;text-decoration:none;padding:10px 22px;border-radius:6px;font-size:14px;font-weight:600;">Open Checkup</a>
   </div>
   <div style="background:#f8fafc;padding:16px 28px;border-top:1px solid #e2e8f0;">

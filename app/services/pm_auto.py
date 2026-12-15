@@ -1,11 +1,13 @@
 """Automatic PM checkups filled from Checkmk (`flask pm-auto`, run daily by cron).
 
-For every hospital whose PM is due, a checkup is created, filled, submitted and
-e-mailed to the agents. Each PM check names the Checkmk services it is judged by
+For every hospital whose PM is due, a checkup is created, filled and e-mailed to the
+agents. Each PM check names the Checkmk services it is judged by
 (PMCheck.checkmk_services, a regular expression edited in Admin > PM Checks).
+Checks that Checkmk cannot answer are left without a status: the checkup then stays a
+draft, and an agent completes and submits it. With none left, it is submitted at once.
 
 A check is never reported Normal without evidence:
-- no Checkmk services configured or found: N/A, with the reason;
+- no Checkmk services configured or found: left for an agent;
 - a mapped server that has no data for the check, or only old data: at least
   Needs attention;
 - a hospital with none of its PM servers in Checkmk is left for a manual PM.
@@ -17,7 +19,7 @@ from types import SimpleNamespace
 from app.extensions import db
 from app.models.monitored_server import MonitoredServer
 from app.models.pm import (
-    DIRECTION_BELOW, FIELD_PERCENT, PM_ALERT, PM_ATTENTION, PM_NA, PM_NORMAL,
+    DIRECTION_BELOW, FIELD_PERCENT, PM_ALERT, PM_ATTENTION, PM_NORMAL,
 )
 from app.models.shared_installation import SharedInstallation
 from app.services import checkmk_api, pm_service
@@ -68,9 +70,9 @@ def _threshold_status(field, value):
 
 def evaluate(check, servers):
     """Judge one check over [(MonitoredServer, Host or None)].
-    Returns (status, comment, {field id: reading})."""
+    Returns (status, comment, {field id: reading}); status None = an agent must check it."""
     if not check.checkmk_services:
-        return PM_NA, "Not checked automatically.", {}
+        return None, None, {}
     pattern = re.compile(check.checkmk_services, re.IGNORECASE)
     # Free-space style field: filled from the fullest disk, judged by the PM's own thresholds.
     free_field = next((f for f in check.fields
@@ -100,7 +102,7 @@ def evaluate(check, servers):
                 else:
                     lines.append(f"{where}: {service.output[:200]}")
     if not statuses:
-        return PM_NA, "Not checked automatically.\n" + "\n".join(missing), {}
+        return None, "Not found in Checkmk, check it manually.\n" + "\n".join(missing), {}
     if missing:
         statuses.append(PM_ATTENTION)
     if healthy:
@@ -115,7 +117,7 @@ def _fill(checkup, hosts_by_product):
         result.status, result.comment, readings = evaluate(check, hosts_by_product[result.product_id])
         for reading in result.readings:
             reading.value = readings.get(reading.field_id)
-    checkup.notes = "Filled automatically from Checkmk. Checks marked N/A were not verified."
+    checkup.notes = "Storage, services and backups were read automatically from Checkmk where available."
 
 
 def run(today, only=None, force=False, dry_run=False):
@@ -153,13 +155,19 @@ def run(today, only=None, force=False, dry_run=False):
                 db.session.rollback()
                 done.outcome = "dry run"
                 continue
-            pm_service.submit_checkup(checkup, notify=False)
+            to_do = len(pm_service.missing_statuses(checkup))
+            if to_do:
+                db.session.commit()
+                pm_service.clear_alert_cache()
+            else:
+                pm_service.submit_checkup(checkup, notify=False)
         except Exception:
             db.session.rollback()
             log.exception("Automatic PM failed for %s", done.hospital)
             done.outcome = "failed: see the log"
             continue
-        done.outcome, done.checkup_id = "submitted", checkup.id
+        done.outcome = f"draft, {to_do} check(s) left for an agent" if to_do else "submitted"
+        done.checkup_id = checkup.id
         try:
             from app.services.email_outbound import notify_agents_pm_report
             notify_agents_pm_report(checkup)

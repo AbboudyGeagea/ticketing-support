@@ -201,6 +201,8 @@ def checkup_detail(checkup_id):
             anchor = f"result-{missing[0].id}" if missing else None
             return redirect(url_for("pm.checkup_detail", checkup_id=checkup.id, _anchor=anchor))
 
+        if checkup.performed_by is None:   # started by Checkmk, completed by this agent
+            checkup.performed_by = current_user.id
         alerts = pm_service.submit_checkup(checkup)
         if alerts:
             flash(f"Checkup submitted. {len(alerts)} alert(s) were emailed to the agents.", "success")

@@ -493,17 +493,23 @@ def notify_agents_pm_alert(checkup, alerts):
 
 
 def notify_agents_pm_report(checkup):
-    """Email agents the full report of an automatic PM checkup, Excel attached."""
-    from app.services.pm_service import checkup_workbook, grouped_results
+    """Email agents an automatic PM checkup: the full report with the Excel attached or,
+    while checks are left for them, what Checkmk found and what they still have to do."""
+    from app.services.pm_service import checkup_workbook, grouped_results, missing_statuses
     recipients = _all_agent_emails()
     counts = checkup.counts()
-    html = _render("pm_report.html", checkup=checkup, counts=counts, groups=grouped_results(checkup),
+    to_do = len(missing_statuses(checkup))
+    html = _render("pm_report.html", checkup=checkup, counts=counts, groups=grouped_results(checkup), to_do=to_do,
                    checkup_url=f"{_base_url()}/pm/{checkup.id}")
     if not recipients or not html:
         return
     hospital = checkup.hospital.name
     file_name = "PM_" + "".join(c if c.isalnum() else "_" for c in hospital) + f"_{checkup.check_date}.xlsx"
     tag = f"{counts['alert']} alert(s)" if counts["alert"] else "no alerts"
+    if to_do:
+        _send(recipients, f"[PM] {hospital} — {to_do} check(s) to complete, {tag} — {checkup.check_date:%d %b %Y}",
+              html=html)
+        return
     _send(recipients, f"[PM Report] {hospital} — {tag} — {checkup.check_date:%d %b %Y}", html=html,
           attachments=[(file_name, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         checkup_workbook(checkup).getvalue())])
