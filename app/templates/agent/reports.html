@@ -206,6 +206,7 @@
     <span><strong>{{ rng.label }}</strong> · {{ rng.span_label }} · {{ rng.days }} day{{ 's' if rng.days != 1 }}</span>
     {% if prev_rng %}<span>Changes compared with {{ prev_rng.span_label }}</span>{% endif %}
     <span>Charts grouped by {{ rng.granularity }}</span>
+    <span>Checkmk tickets not counted</span>
     {% if filters.active %}<span class="rp-pill">Filtered</span>{% endif %}
   </div>
 </div>

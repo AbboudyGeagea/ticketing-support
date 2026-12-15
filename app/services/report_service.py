@@ -18,6 +18,8 @@ Definitions (also surfaced as tooltips in the template):
   closed or reopened by an agent, or still awaiting the customer.
 - Customer delay: how long a ticket sat in "resolved" waiting on the customer,
   per resolution — until the next transition, or until now while still pending.
+- Checkmk tickets are left out of every figure: they are opened by monitoring,
+  not by customers, and would distort the agents' KPIs.
 """
 import statistics
 from collections import Counter, defaultdict
@@ -33,13 +35,14 @@ from app.extensions import db
 from app.models.csat_feedback import CSATFeedback
 from app.models.hospital import Hospital
 from app.models.product import Product
-from app.models.task import TimeEntry
+from app.models.task import Task, TimeEntry
 from app.models.ticket import (
     Ticket, TicketHistory, TicketMessage,
     ALL_PRIORITIES, PRIORITY_LABELS, TYPE_LABELS, ticket_status_labels,
 )
 from app.models.user import User
 from app.services import text_analytics as ta
+from app.services.checkmk_alerts import SOURCE as CHECKMK_SOURCE
 
 UTC = ZoneInfo("UTC")
 AGENT_ROLES = ("agent", "admin", "viewer")
@@ -276,6 +279,10 @@ _TICKET_COLS = (
 )
 
 
+# Older tickets may have no source, which a plain != would drop as well.
+_NOT_CHECKMK = Ticket.source.is_distinct_from(CHECKMK_SOURCE)
+
+
 # ── Builder ───────────────────────────────────────────────────────────────────
 
 class ReportBuilder:
@@ -292,6 +299,7 @@ class ReportBuilder:
 
     def _scoped(self, q):
         f = self.filters
+        q = q.filter(_NOT_CHECKMK)
         if f.hospital_id:
             q = q.filter(Ticket.hospital_id == f.hospital_id)
         if f.product_id:
@@ -597,7 +605,9 @@ class ReportBuilder:
     def minutes_logged(self) -> dict:
         q = (
             db.session.query(TimeEntry.logged_by, func.sum(TimeEntry.minutes))
-            .filter(TimeEntry.logged_at >= self.start, TimeEntry.logged_at < self.end)
+            .join(Task, Task.id == TimeEntry.task_id)
+            .outerjoin(Ticket, Ticket.id == Task.ticket_id)
+            .filter(TimeEntry.logged_at >= self.start, TimeEntry.logged_at < self.end, _NOT_CHECKMK)
         )
         if self.filters.agent_id:
             q = q.filter(TimeEntry.logged_by == self.filters.agent_id)
