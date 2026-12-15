@@ -28,17 +28,21 @@ def send_task_reminders():
             logger.exception("Failed to send reminder for task %d", task.id)
 
 
+CSAT_MAX_AGE_DAYS = 3  # after an outage, don't survey customers about long-closed tickets
+
+
 @celery.task(name="app.tasks.reminder_tasks.send_csat_surveys")
 def send_csat_surveys():
     from datetime import timedelta
     from app.models.ticket import Ticket
     from app.services.email_outbound import send_csat_survey
 
-    cutoff = datetime.utcnow() - timedelta(hours=24)
+    now = datetime.utcnow()
     tickets = Ticket.query.filter(
         Ticket.status == "closed",
         Ticket.csat_sent == False,
-        Ticket.closed_at <= cutoff,
+        Ticket.closed_at <= now - timedelta(hours=24),
+        Ticket.closed_at >= now - timedelta(days=CSAT_MAX_AGE_DAYS),
         Ticket.created_by.isnot(None),
     ).all()
 

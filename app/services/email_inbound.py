@@ -5,7 +5,7 @@ Polls the O365 mailbox for unread messages and converts them to tickets.
 import re
 import uuid
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from bs4 import BeautifulSoup
 
 import msal
@@ -16,6 +16,9 @@ logger = logging.getLogger(__name__)
 _GRAPH_BASE = "https://graph.microsoft.com/v1.0"
 _SCOPES = ["https://graph.microsoft.com/.default"]
 _CONV_CACHE_TTL = 60 * 60 * 24 * 30  # 30 days
+# Older unread mail is left untouched, so the first poll after an outage (or after
+# mailbox access is granted) doesn't turn the whole unread backlog into tickets.
+_MAX_AGE_DAYS = 3
 
 
 def _redis_client():
@@ -79,9 +82,10 @@ def fetch_and_process(app):
         return
 
     headers = _headers(token)
+    since = (datetime.utcnow() - timedelta(days=_MAX_AGE_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     url = (
         f"{_GRAPH_BASE}/users/{mailbox}/messages"
-        f"?$filter=isRead eq false"
+        f"?$filter=receivedDateTime ge {since} and isRead eq false"
         f"&$orderby=receivedDateTime asc"
         f"&$top=50"
         f"&$select=id,subject,from,body,receivedDateTime,conversationId"
