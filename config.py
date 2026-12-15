@@ -34,7 +34,7 @@ class Config:
 
     # Preventive maintenance: each hospital is due PM_INTERVAL_DAYS after its last
     # submitted checkup; agents get a heads-up PM_WARN_DAYS before, then daily once due
-    PM_INTERVAL_DAYS = int(os.environ.get("PM_INTERVAL_DAYS", 40))
+    PM_INTERVAL_DAYS = int(os.environ.get("PM_INTERVAL_DAYS", 30))
     PM_WARN_DAYS = int(os.environ.get("PM_WARN_DAYS", 7))
 
     # All timestamps are stored in UTC; this is the timezone used to display them.

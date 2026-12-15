@@ -33,7 +33,7 @@ ALERT_HEADS_UP = "heads_up"
 
 def interval_days() -> int:
     """A hospital's PM is due this many days after its last submitted checkup."""
-    return current_app.config.get("PM_INTERVAL_DAYS", 40)
+    return current_app.config.get("PM_INTERVAL_DAYS", 30)
 
 
 def warn_days() -> int:
