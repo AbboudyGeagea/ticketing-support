@@ -1,12 +1,17 @@
+#!/usr/bin/python3 -I
 """Stores the Checkmk agent output that a server sends about itself.
 
 POST, gzip body, "Authorization: Bearer <key>". The key decides which host the data
 belongs to, so a server can only ever report about itself. Keys are stored as SHA-256:
 ~/etc/agent_push/keys/<sha256 of the key> contains the Checkmk host name.
+
+A CGI program on purpose: as a WSGI script it would share the web server's Python with
+the Checkmk GUI, and that breaks the GUI ("PyO3 modules do not yet support subinterpreters").
 """
 import hashlib
 import os
 import re
+import sys
 import tempfile
 import zlib
 from pathlib import Path
@@ -53,7 +58,7 @@ def handle(environ) -> tuple[str, str]:
         return "413 Request Entity Too Large", "body missing or too large"
     unzip = zlib.decompressobj(31)
     try:
-        data = unzip.decompress(environ["wsgi.input"].read(length), MAX_TEXT)
+        data = unzip.decompress(sys.stdin.buffer.read(length), MAX_TEXT)
     except zlib.error:
         return "400 Bad Request", "body is not gzip"
     if not unzip.eof:
@@ -74,8 +79,10 @@ def handle(environ) -> tuple[str, str]:
     return "200 OK", f"accepted for {host}"
 
 
-def application(environ, start_response):
-    status, text = handle(environ)
-    body = (text + "\n").encode()
-    start_response(status, [("Content-Type", "text/plain"), ("Content-Length", str(len(body)))])
-    return [body]
+if __name__ == "__main__":
+    try:
+        status, text = handle(os.environ)
+    except Exception as exc:
+        print(f"agent push: {exc!r}", file=sys.stderr)   # the web server's error log
+        status, text = "500 Internal Server Error", "could not store the data"
+    sys.stdout.write(f"Status: {status}\r\nContent-Type: text/plain\r\n\r\n{text}\n")

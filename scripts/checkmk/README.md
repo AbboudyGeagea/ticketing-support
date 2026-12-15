@@ -3,7 +3,7 @@
 Hospital servers only connect **out**, to `https://monitoring.intermedic.com` (443). Checkmk
 never connects to them, so nothing has to be opened or forwarded at the hospital.
 
-    server (every minute)  --HTTPS + own key-->  receiver.wsgi  -->  ~/var/agent_push/HOST
+    server (every minute)  --HTTPS + own key-->  receiver.cgi  -->  ~/var/agent_push/HOST
     Checkmk  --rule "Individual program call"-->  pushed_agent HOST  -->  services, alerts
 
 ## Add a server
@@ -31,7 +31,7 @@ On the server, `C:\Program Files\checkmk-push\last_result.txt` shows the last ru
 | File | Place on the Checkmk site |
 |---|---|
 | `server/push_agent.conf` | `~/etc/apache/conf.d/` |
-| `server/receiver.wsgi` | `~/local/share/agent_push/` |
+| `server/receiver.cgi` | `~/local/share/agent_push/` |
 | `checkmk_push.ps1`, `rman_backup.ps1` | `~/local/share/agent_push/files/` (public, no secrets) |
 | `server/pushed_agent`, `server/agent-push-*` | `~/local/bin/` |
 | cron `*/2 * * * * $OMD_ROOT/local/bin/agent-push-discover` | `~/etc/cron.d/agent_push` |
