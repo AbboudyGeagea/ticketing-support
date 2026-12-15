@@ -8,6 +8,7 @@ Rebuilt from scratch 2026-07-03. Design rules:
 - No custom internet message headers of any kind.
 - Every send attempt is written to email_log (sent / failed / skipped).
 """
+import base64
 import logging
 import requests
 import msal
@@ -75,8 +76,9 @@ def _clean_subject(subject: str) -> str:
     return " ".join((subject or "(no subject)").split())[:250]
 
 
-def _send(recipients: list[str], subject: str, html: str = None, text: str = None):
-    """Send one message via Graph sendMail. Never raises."""
+def _send(recipients: list[str], subject: str, html: str = None, text: str = None, attachments=()):
+    """Send one message via Graph sendMail. Never raises.
+    `attachments`: (file name, mime type, bytes) tuples, 3 MB in total at most."""
     seen = set()
     valid = []
     for r in recipients or []:
@@ -120,6 +122,12 @@ def _send(recipients: list[str], subject: str, html: str = None, text: str = Non
         },
         "saveToSentItems": True,
     }
+    if attachments:
+        payload["message"]["attachments"] = [{
+            "@odata.type": "#microsoft.graph.fileAttachment",
+            "name": name, "contentType": mimetype,
+            "contentBytes": base64.b64encode(content).decode(),
+        } for name, mimetype, content in attachments]
     try:
         with step("email.graph_post", recipients=len(valid)):
             resp = requests.post(
@@ -482,6 +490,29 @@ def notify_agents_pm_alert(checkup, alerts):
             f"[PM Alert] {checkup.hospital.name} — {len(alerts)} alert(s) — {checkup.check_date:%d %b %Y}",
             html=html,
         )
+
+
+def notify_agents_pm_report(checkup):
+    """Email agents the full report of an automatic PM checkup, Excel attached."""
+    from app.services.pm_service import checkup_workbook, grouped_results
+    recipients = _all_agent_emails()
+    counts = checkup.counts()
+    html = _render("pm_report.html", checkup=checkup, counts=counts, groups=grouped_results(checkup),
+                   checkup_url=f"{_base_url()}/pm/{checkup.id}")
+    if not recipients or not html:
+        return
+    hospital = checkup.hospital.name
+    file_name = "PM_" + "".join(c if c.isalnum() else "_" for c in hospital) + f"_{checkup.check_date}.xlsx"
+    tag = f"{counts['alert']} alert(s)" if counts["alert"] else "no alerts"
+    _send(recipients, f"[PM Report] {hospital} — {tag} — {checkup.check_date:%d %b %Y}", html=html,
+          attachments=[(file_name, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        checkup_workbook(checkup).getvalue())])
+
+
+def notify_agents_pm_auto_failed(error):
+    """Email agents that the automatic PMs could not run, so they aren't silently missed."""
+    _send(_all_agent_emails(), "[PM] Automatic checkups could not run",
+          text=f"PM checkups are due but could not be filled from Checkmk.\n\n{error}\n\n{_base_url()}/pm/")
 
 
 def send_pm_alert(agent, rows):

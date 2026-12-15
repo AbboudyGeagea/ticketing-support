@@ -35,7 +35,7 @@
 
 <h1>Preventive maintenance — {{ checkup.hospital.name }}</h1>
 <p class="meta">
-  {{ checkup.check_date.strftime('%A %d %B %Y') }} · Performed by {{ checkup.performer.name }}
+  {{ checkup.check_date.strftime('%A %d %B %Y') }} · Performed by {{ checkup.performer_name }}
   {% if checkup.submitted_at %} · Submitted {{ checkup.submitted_at | localtime('%d %b %Y %H:%M') }}{% endif %}
 </p>
 {% if checkup.is_draft %}<p class="draft">Draft — not submitted yet. Statuses may still change.</p>{% endif %}

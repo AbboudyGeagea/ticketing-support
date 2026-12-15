@@ -82,11 +82,12 @@ def hospital_plan(hospital, catalog=None):
     return plan
 
 
-def create_checkup(hospital, check_date, user):
-    """Create a draft checkup with one result per (product, check) and one reading per field."""
+def create_checkup(hospital, check_date, user, commit=True):
+    """Create a draft checkup with one result per (product, check) and one reading per field.
+    `user` is None for an automatic checkup."""
     checkup = PMCheckup(
         hospital_id=hospital.id, check_date=check_date,
-        performed_by=user.id, status=CHECKUP_DRAFT,
+        performed_by=user.id if user else None, status=CHECKUP_DRAFT,
     )
     db.session.add(checkup)
     for product, checks in hospital_plan(hospital):
@@ -101,7 +102,8 @@ def create_checkup(hospital, check_date, user):
                     unit=f.unit, sort_order=f.sort_order,
                 ))
             checkup.results.append(result)
-    db.session.commit()
+    if commit:
+        db.session.commit()
     return checkup
 
 
@@ -288,15 +290,15 @@ def missing_statuses(checkup):
     return [r for r in checkup.results if r.status not in PM_STATUSES]
 
 
-def submit_checkup(checkup):
-    """Lock a complete draft and email agents if anything is on Alert.
+def submit_checkup(checkup, notify=True):
+    """Lock a complete draft and, with `notify`, email agents if anything is on Alert.
     The caller must have checked missing_statuses() first."""
     checkup.status = CHECKUP_SUBMITTED
     checkup.submitted_at = datetime.utcnow()
     db.session.commit()
     clear_alert_cache()
     alerts =[r for r in checkup.results if r.status == PM_ALERT]
-    if alerts:
+    if alerts and notify:
         try:
             from app.services.email_outbound import notify_agents_pm_alert
             notify_agents_pm_alert(checkup, alerts)
@@ -471,7 +473,7 @@ def checkup_workbook(checkup):
     ws["A1"] = f"Preventive maintenance — {checkup.hospital.name}"
     ws["A1"].font = Font(bold=True, size=14)
     ws["A2"] = (
-        f"Date: {checkup.check_date:%Y-%m-%d}   ·   Performed by: {checkup.performer.name}   ·   "
+        f"Date: {checkup.check_date:%Y-%m-%d}   ·   Performed by: {checkup.performer_name}   ·   "
         f"Status: {'Submitted' if checkup.status == CHECKUP_SUBMITTED else 'Draft'}"
     )
     if checkup.notes:

@@ -60,6 +60,12 @@ class Config:
     # e-mails about them. Off: they contain server names and IPs.
     CHECKMK_VISIBLE_TO_CUSTOMERS = os.environ.get("CHECKMK_VISIBLE_TO_CUSTOMERS", "false").lower() == "true"
 
+    # Automatic PM checkups (flask pm-auto) read service states from this API.
+    # URL: https://<server>/<site>/check_mk/api/1.0, with a read-only automation user.
+    CHECKMK_API_URL = os.environ.get("CHECKMK_API_URL", "")
+    CHECKMK_API_USER = os.environ.get("CHECKMK_API_USER", "")
+    CHECKMK_API_SECRET = os.environ.get("CHECKMK_API_SECRET", "")
+
     # File uploads
     UPLOAD_FOLDER = os.environ.get("UPLOAD_FOLDER", "/home/support/ticketing-support/uploads")
     MAX_CONTENT_LENGTH = 10 * 1024 * 1024  # 10 MB

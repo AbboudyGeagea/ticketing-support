@@ -170,7 +170,7 @@
       <tr class="hover:bg-slate-50 transition-colors">
         <td class="text-xs text-slate-600 whitespace-nowrap">{{ c.check_date.strftime('%d %b %Y') }}</td>
         <td class="font-medium text-slate-800">{{ c.hospital.name }}</td>
-        <td class="text-xs text-slate-600">{{ c.performer.name }}</td>
+        <td class="text-xs text-slate-600">{{ c.performer_name }}</td>
         <td>
           {% if c.is_draft %}<span class="pm-badge" style="background:#dbeafe;color:#1e40af;">Draft</span>
           {% else %}<span class="pm-badge" style="background:#f1f5f9;color:#334155;">Submitted</span>{% endif %}

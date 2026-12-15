@@ -29,7 +29,7 @@
         <h4 class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Checkup</h4>
         <label for="check_date" class="block text-xs font-medium text-slate-600 mb-1">Date</label>
         <input id="check_date" type="date" name="check_date" value="{{ checkup.check_date.isoformat() }}" class="pm-field mb-3">
-        <p class="text-xs text-slate-500">Performed by <span class="font-medium text-slate-700">{{ checkup.performer.name }}</span></p>
+        <p class="text-xs text-slate-500">Performed by <span class="font-medium text-slate-700">{{ checkup.performer_name }}</span></p>
         <p class="text-xs text-slate-400 mb-4">Started {{ checkup.created_at | localtime('%d %b %Y %H:%M') }}</p>
         <p class="text-xs text-slate-600 mb-1"><span id="pm-progress-text">0 / {{ checkup.results | length }}</span> checks have a status</p>
         <div class="pm-progress" aria-hidden="true"><div id="pm-progress-bar" style="width:0%"></div></div>

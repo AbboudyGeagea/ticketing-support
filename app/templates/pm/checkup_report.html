@@ -18,7 +18,7 @@
     <div>
       <p class="text-sm text-slate-500">
         <span class="font-medium text-slate-800">{{ checkup.check_date.strftime('%A %d %B %Y') }}</span>
-        · by {{ checkup.performer.name }}
+        · by {{ checkup.performer_name }}
         · submitted {{ checkup.submitted_at | localtime('%d %b %Y %H:%M') }}
       </p>
       {% if checkup.notes %}<p class="text-sm text-slate-700 mt-2 whitespace-pre-line">{{ checkup.notes }}</p>{% endif %}

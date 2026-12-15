@@ -64,6 +64,7 @@ class PMCheck(db.Model):
     description = db.Column(db.Text)   # guidance shown to the engineer under the check name
     sort_order = db.Column(db.Integer, nullable=False, default=0)
     active = db.Column(db.Boolean, nullable=False, default=True)
+    checkmk_services = db.Column(db.String(200))  # regex of the Checkmk services that decide it (pm_auto)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     # The backref lets deleting a Product clear its pm_check_products rows.
@@ -112,7 +113,7 @@ class PMCheckup(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     hospital_id = db.Column(db.Integer, db.ForeignKey("hospitals.id"), nullable=False, index=True)
     check_date = db.Column(db.Date, nullable=False, index=True)
-    performed_by = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    performed_by = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)  # NULL = automatic
     status = db.Column(db.String(20), nullable=False, default=CHECKUP_DRAFT, index=True)
     notes = db.Column(db.Text)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -125,6 +126,10 @@ class PMCheckup(db.Model):
         "PMResult", back_populates="checkup",
         cascade="all, delete-orphan", order_by="PMResult.id",
     )
+
+    @property
+    def performer_name(self):
+        return self.performer.name if self.performer else "Checkmk (automatic)"
 
     @property
     def is_draft(self):

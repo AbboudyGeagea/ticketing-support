@@ -317,6 +317,36 @@ def _register_cli(app):
                        f"{r.license_type or '-':<18} {r.license_hostname or '-':<20} {r.license_mac or '-':<18} "
                        f"{r.client_ip or ''}  sig {(r.signature or '-')[:16]}")
 
+    @app.cli.command("pm-auto")
+    @click.option("--hospital", "hospital_name", help="Only this hospital.")
+    @click.option("--force", is_flag=True, help="Run even if the PM is not due yet (needs --hospital).")
+    @click.option("--dry-run", is_flag=True, help="Show the result without saving or e-mailing.")
+    def pm_auto(hospital_name, force, dry_run):
+        """Create, submit and e-mail the PM checkups that are due, filled from Checkmk."""
+        from app.models.hospital import Hospital
+        from app.services import pm_auto as auto
+        from app.services.checkmk_api import CheckmkError
+        from app.services.pm_service import local_today
+        hospital = None
+        if hospital_name:
+            hospital = Hospital.query.filter(db.func.lower(Hospital.name) == hospital_name.strip().lower()).first()
+            if hospital is None:
+                raise click.ClickException(f"No hospital named {hospital_name!r}.")
+        elif force:
+            raise click.ClickException("--force needs --hospital.")
+        try:
+            results = auto.run(local_today(), only=hospital, force=force, dry_run=dry_run)
+        except CheckmkError as exc:
+            if not dry_run:
+                from app.services.email_outbound import notify_agents_pm_auto_failed
+                notify_agents_pm_auto_failed(str(exc))
+            raise click.ClickException(str(exc))
+        click.echo(f"{local_today()}: {len(results)} hospital(s) due")
+        for r in results:
+            click.echo(f"{r.hospital}: {r.outcome}" + (f" (/pm/{r.checkup_id})" if r.checkup_id else ""))
+            for line in r.lines:
+                click.echo(f"  {line}")
+
     @app.cli.command("import-monitored-servers")
     @click.argument("csv_file", type=click.Path(exists=True, dir_okay=False))
     @click.option("--dry-run", is_flag=True, help="Check the file and show the counts without saving.")

@@ -1,5 +1,6 @@
 """Preventive maintenance (PM). Internal only: every route requires an agent
 (agent / admin / viewer); customers never reach any of this."""
+import re
 from datetime import date, timedelta
 from functools import wraps
 
@@ -471,6 +472,11 @@ def _save_check(check):
         return "Name is required."
     check.name = name[:200]
     check.description = (form.get("description") or "").strip() or None
+    check.checkmk_services = (form.get("checkmk_services") or "").strip()[:200] or None
+    try:
+        re.compile(check.checkmk_services or "")
+    except re.error as exc:
+        return f"Checkmk services is not a valid pattern: {exc}"
     check.sort_order = form.get("sort_order", 0, type=int) or 0
     check.active = form.get("active") == "on"
     product_ids = [int(x) for x in form.getlist("product_ids") if x.isdigit()]

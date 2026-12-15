@@ -51,6 +51,10 @@
       <label for="description" class="block text-sm font-medium text-slate-700 mb-1">Guidance <span class="text-slate-400 font-normal">(shown to the engineer under the check name)</span></label>
       <textarea id="description" name="description" rows="2" class="pm-field">{{ check.description or '' }}</textarea>
     </div>
+    <div>
+      <label for="checkmk_services" class="block text-sm font-medium text-slate-700 mb-1">Checkmk services <span class="text-slate-400 font-normal">(pattern of the service names that decide this check in automatic PMs; blank = not checked automatically)</span></label>
+      <input id="checkmk_services" type="text" name="checkmk_services" value="{{ check.checkmk_services or '' }}" class="pm-field" maxlength="200" placeholder="e.g. ^Filesystem ">
+    </div>
     <label class="inline-flex items-center gap-2 text-sm text-slate-700">
       <input type="checkbox" name="active" {% if check.active %}checked{% endif %}> Active (included in new checkups)
     </label>
