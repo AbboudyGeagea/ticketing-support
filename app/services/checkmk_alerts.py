@@ -25,6 +25,11 @@ Behaviour:
 - Anything else (RECOVERY, ACKNOWLEDGEMENT, DOWNTIME..., FLAPPING...): adds a
   note to the open ticket, or is ignored when there is none.
 - Tickets are never closed or resolved from here: an agent closes them.
+
+Hospital and product come from the monitored_servers mapping (hostname + IP,
+see app/services/monitored_servers.py). A server that is not mapped is listed
+there as unmapped, and its ticket goes to the hospital named by "location" or
+CHECKMK_DEFAULT_HOSPITAL.
 """
 import logging
 import uuid
@@ -36,10 +41,12 @@ from sqlalchemy import func
 
 from app.extensions import db
 from app.models.hospital import Hospital
+from app.models.monitored_server import MonitoredServer
 from app.models.ticket import (
     PRIORITY_HIGH, PRIORITY_LOW, PRIORITY_MEDIUM, PRIORITY_URGENT,
     Ticket, TicketHistory, TicketMessage,
 )
+from app.services import monitored_servers
 
 log = logging.getLogger(__name__)
 
@@ -79,8 +86,9 @@ class Alert:
 
     @property
     def key(self) -> str:
-        """Identifies the monitored object, so repeat alerts reach the same ticket."""
-        return f"{self.host.lower()}|{self.service.lower()}"[:255]
+        """Identifies the monitored object, so repeat alerts reach the same ticket.
+        The IP is part of it: cloned servers at different clients share a hostname."""
+        return f"{self.host.lower()}|{self.ip}|{self.service.lower()}"[:255]
 
     @property
     def is_problem(self) -> bool:
@@ -182,10 +190,12 @@ def _raise_priority(ticket: Ticket, priority: str | None) -> None:
     ticket.priority = priority
 
 
-def _create_ticket(alert: Alert, hospital: Hospital) -> Ticket:
+def _create_ticket(alert: Alert, hospital_id: int, server: MonitoredServer | None) -> Ticket:
     ticket = Ticket(
         ref=uuid.uuid4().hex[:20],  # temporary unique value until the id is known
-        hospital_id=hospital.id,
+        hospital_id=hospital_id,
+        product_id=server.product_id if server else None,
+        rustdesk_peer_id=server.rustdesk_id if server else None,
         subject=_subject(alert),
         status="new",
         priority=SEVERITY_PRIORITY.get(alert.severity, PRIORITY_MEDIUM),
@@ -214,9 +224,12 @@ def handle_alert(alert: Alert) -> tuple[str, Ticket | None]:
     """Apply one alert. Returns (result, ticket), result being created, updated,
     noted or ignored. Commits."""
     ticket = _open_ticket(alert)
+    server = monitored_servers.find_mapped(alert.host, alert.ip)
+    monitored_servers.touch(server or monitored_servers.register_unmapped(alert.host, alert.ip))
 
     if not alert.is_problem:
         if ticket is None:
+            db.session.commit()
             return "ignored", None
         _add_message(ticket, alert)
         db.session.commit()
@@ -228,10 +241,15 @@ def handle_alert(alert: Alert) -> tuple[str, Ticket | None]:
         db.session.commit()
         return "updated", ticket
 
-    hospital = _find_hospital(alert.location)
-    if hospital is None:
-        raise AlertError("unknown_location")
-    ticket = _create_ticket(alert, hospital)
+    if server is not None:
+        hospital_id = server.hospital_id
+    else:
+        hospital = _find_hospital(alert.location)
+        if hospital is None:
+            db.session.commit()  # keep the server listed as unmapped
+            raise AlertError("unknown_location")
+        hospital_id = hospital.id
+    ticket = _create_ticket(alert, hospital_id, server)
     db.session.commit()
 
     try:

@@ -53,8 +53,12 @@ class Config:
     # Comma-separated IPs/CIDRs allowed to post; the token is optional.
     CHECKMK_ALLOWED_IPS = os.environ.get("CHECKMK_ALLOWED_IPS", "127.0.0.1,::1")
     CHECKMK_TOKEN = os.environ.get("CHECKMK_TOKEN", "")
-    # Hospital name used when an alert's "location" matches no hospital name.
+    # Hospital name used when the server is not mapped (Admin > Monitored Servers)
+    # and the alert's "location" matches no hospital name.
     CHECKMK_DEFAULT_HOSPITAL = os.environ.get("CHECKMK_DEFAULT_HOSPITAL", "")
+    # Let the hospital's own users see Checkmk tickets in the portal and get
+    # e-mails about them. Off: they contain server names and IPs.
+    CHECKMK_VISIBLE_TO_CUSTOMERS = os.environ.get("CHECKMK_VISIBLE_TO_CUSTOMERS", "false").lower() == "true"
 
     # File uploads
     UPLOAD_FOLDER = os.environ.get("UPLOAD_FOLDER", "/home/support/ticketing-support/uploads")

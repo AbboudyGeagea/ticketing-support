@@ -29,3 +29,7 @@ app/static/css/tailwind.css
 license/
 license_private_key*
 Licenses_gitignore/
+
+# Server lists (client IPs, RustDesk IDs): never commit
+checkmk sites monitoring.xlsx
+monitored_servers*.csv

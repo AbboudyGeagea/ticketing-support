@@ -1,6 +1,6 @@
 from flask_wtf import FlaskForm
 from wtforms import StringField, TextAreaField, SelectField, SelectMultipleField, BooleanField, SubmitField, PasswordField, IntegerField, FloatField
-from wtforms.validators import DataRequired, Email, Length, Optional, ValidationError, URL, NumberRange, Regexp, EqualTo
+from wtforms.validators import DataRequired, Email, Length, Optional, ValidationError, URL, NumberRange, Regexp, EqualTo, IPAddress
 from app.models.user import User
 from app.models.hospital import CREDENTIAL_CATEGORIES
 
@@ -75,6 +75,16 @@ class CannedResponseForm(FlaskForm):
     body = TextAreaField("Response Body", validators=[DataRequired()])
     is_shared = BooleanField("Shared with all agents", default=True)
     submit = SubmitField("Save")
+
+
+class MonitoredServerForm(FlaskForm):
+    hostname = StringField("Hostname", validators=[Optional(), Length(max=200)])
+    ip = StringField("IP address", validators=[DataRequired(), IPAddress(ipv4=True, ipv6=True), Length(max=64)])
+    description = StringField("Description", validators=[Optional(), Length(max=200)])
+    hospital_id = SelectField("Hospital", coerce=int, validators=[Optional()])
+    product_id = SelectField("Product", coerce=int, validators=[Optional()])
+    rustdesk_id = StringField("RustDesk ID", validators=[Optional(), Length(max=50)])
+    submit = SubmitField("Save Server")
 
 
 class AssignmentRuleForm(FlaskForm):

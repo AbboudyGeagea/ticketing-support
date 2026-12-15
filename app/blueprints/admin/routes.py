@@ -4,7 +4,7 @@ from sqlalchemy import func
 from app.blueprints.admin import bp
 from app.blueprints.admin.forms import (
     HospitalForm, ProductForm, DepartmentForm, CustomerUserForm, AgentForm, EditUserForm, ResetPasswordForm,
-    CannedResponseForm, AssignmentRuleForm, WebhookConfigForm, ProjectTemplateForm,
+    CannedResponseForm, AssignmentRuleForm, MonitoredServerForm, WebhookConfigForm, ProjectTemplateForm,
     KBArticleForm, TicketTemplateForm, SLAPolicyForm, SharedInstallationForm, TicketStatusForm, NewTicketStatusForm,
     CredentialForm,
 )
@@ -18,6 +18,7 @@ from app.models.ticket import Ticket
 from app.models.task import Task
 from app.models.canned_response import CannedResponse
 from app.models.assignment_rule import AssignmentRule
+from app.models.monitored_server import MonitoredServer
 from app.models.webhook_config import WebhookConfig, WEBHOOK_EVENTS
 from app.models.project import ProjectTemplate, ProjectTemplateTask, ProjectTemplateRequirement
 from app.models.kb_article import KBArticle
@@ -724,6 +725,64 @@ def assignment_rule_delete(rule_id):
     db.session.commit()
     flash("Assignment rule deleted.", "success")
     return redirect(url_for("admin.assignment_rules"))
+
+
+# ── Monitored Servers (Checkmk) ───────────────────────────────────────────────
+
+@bp.route("/monitored-servers")
+@login_required
+@admin_required
+def monitored_servers():
+    servers = (MonitoredServer.query
+               .outerjoin(Hospital, MonitoredServer.hospital_id == Hospital.id)
+               .options(db.joinedload(MonitoredServer.hospital), db.joinedload(MonitoredServer.product))
+               .order_by(MonitoredServer.hospital_id.isnot(None), Hospital.name, MonitoredServer.ip)
+               .all())
+    return render_template("admin/monitored_servers.html", servers=servers)
+
+
+@bp.route("/monitored-servers/new", methods=["GET", "POST"])
+@bp.route("/monitored-servers/<int:server_id>/edit", methods=["GET", "POST"])
+@login_required
+@admin_required
+def monitored_server_edit(server_id=None):
+    server = MonitoredServer.query.get_or_404(server_id) if server_id else None
+    form = MonitoredServerForm(obj=server)
+    form.hospital_id.choices = [(0, "Not mapped")] + [
+        (h.id, h.name) for h in Hospital.query.order_by(Hospital.name)]
+    form.product_id.choices = [(0, "No product")] + [
+        (p.id, p.name) for p in Product.query.order_by(Product.name)]
+    if form.validate_on_submit():
+        hostname, ip = (form.hostname.data or "").strip().lower(), form.ip.data.strip()
+        clash = MonitoredServer.query.filter_by(hostname=hostname, ip=ip).first()
+        if clash and clash is not server:
+            form.hostname.errors = ["This hostname and IP are already in the list."]
+        else:
+            if server is None:
+                server = MonitoredServer()
+                db.session.add(server)
+            server.hostname, server.ip = hostname, ip
+            server.description = form.description.data or None
+            server.hospital_id = form.hospital_id.data or None
+            server.product_id = form.product_id.data or None
+            server.rustdesk_id = form.rustdesk_id.data or None
+            db.session.flush()
+            from app.services.monitored_servers import move_open_tickets
+            moved = move_open_tickets([server])
+            db.session.commit()
+            flash("Server saved." + (f" {moved} open ticket(s) moved to match." if moved else ""), "success")
+            return redirect(url_for("admin.monitored_servers"))
+    return render_template("admin/monitored_server_form.html", form=form, server=server)
+
+
+@bp.route("/monitored-servers/<int:server_id>/delete", methods=["POST"])
+@login_required
+@admin_required
+def monitored_server_delete(server_id):
+    db.session.delete(MonitoredServer.query.get_or_404(server_id))
+    db.session.commit()
+    flash("Server removed.", "success")
+    return redirect(url_for("admin.monitored_servers"))
 
 
 # ── Webhook Configs ───────────────────────────────────────────────────────────

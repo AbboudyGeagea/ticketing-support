@@ -227,7 +227,10 @@ def _get_hospital_department_users(ticket):
     on both sides. Mirrors _visible_tickets's SQL rule in portal/routes.py — keep
     both in sync if this rule ever changes.
     """
+    from flask import current_app
     from app.models.user import User
+    if ticket.source == "checkmk" and not current_app.config["CHECKMK_VISIBLE_TO_CUSTOMERS"]:
+        return []
     candidates = User.query.filter(
         User.hospital_id == ticket.hospital_id,
         User.role == "customer",

@@ -77,7 +77,10 @@ def _visible_tickets(user):
             product_condition = db.and_(product_condition, Ticket.department_id.is_(None))
         conditions.append(product_condition)
 
-    return Ticket.query.filter(db.or_(*conditions), Ticket.phi_flagged == False)  # noqa: E712
+    query = Ticket.query.filter(db.or_(*conditions), Ticket.phi_flagged == False)  # noqa: E712
+    if not current_app.config["CHECKMK_VISIBLE_TO_CUSTOMERS"]:
+        query = query.filter(Ticket.source.is_distinct_from("checkmk"))
+    return query
 
 
 def _apply_search(query, term):

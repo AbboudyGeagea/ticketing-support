@@ -32,6 +32,7 @@ def create_app(config_class=Config):
     from app.models import email_log  # noqa: F401
     from app.models import pm  # noqa: F401
     from app.models import license_validation  # noqa: F401
+    from app.models import monitored_server  # noqa: F401
 
     from app.blueprints.auth import bp as auth_bp
     from app.blueprints.portal import bp as portal_bp
@@ -315,6 +316,24 @@ def _register_cli(app):
             click.echo(f"{r.created_at:%Y-%m-%d %H:%M}  {r.decision}  {r.reason_code or '':<18} "
                        f"{r.license_type or '-':<18} {r.license_hostname or '-':<20} {r.license_mac or '-':<18} "
                        f"{r.client_ip or ''}  sig {(r.signature or '-')[:16]}")
+
+    @app.cli.command("import-monitored-servers")
+    @click.argument("csv_file", type=click.Path(exists=True, dir_okay=False))
+    @click.option("--dry-run", is_flag=True, help="Check the file and show the counts without saving.")
+    def import_monitored_servers(csv_file, dry_run):
+        """Load the Checkmk server -> hospital/product mapping from a CSV.
+
+        Columns: hostname,ip,hospital,product,description,rustdesk_id. Safe to
+        run again: servers are matched on hostname + ip and updated.
+        """
+        from app.services.monitored_servers import MappingImportError, import_csv
+        try:
+            result = import_csv(csv_file, dry_run=dry_run)
+        except MappingImportError as exc:
+            raise click.ClickException("Nothing imported:\n  " + "\n  ".join(exc.problems))
+        click.echo(("DRY RUN - nothing saved. " if dry_run else "") +
+                   f"{result['created']} created, {result['updated']} updated, "
+                   f"{result['moved_tickets']} open ticket(s) re-filed.")
 
     @app.cli.command("seed-admin")
     @click.argument("email")

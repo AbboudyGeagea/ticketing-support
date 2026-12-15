@@ -1,0 +1,29 @@
+{% extends 'base_agent.html' %}
+{% block title %}{{ 'Edit' if server else 'New' }} Monitored Server{% endblock %}
+{% block page_title %}{{ 'Edit' if server else 'New' }} Monitored Server{% endblock %}
+
+{% block header_actions %}
+<a href="{{ url_for('admin.monitored_servers') }}" class="text-slate-500 hover:text-slate-800 text-sm transition-colors">← Back</a>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-lg">
+  <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+    <p class="text-xs text-slate-500 mb-5">Use the hostname and IP exactly as Checkmk sends them. Saving also moves this server's open Checkmk tickets to the hospital and product chosen here.</p>
+    <form method="POST" novalidate>
+      {{ form.hidden_tag() }}
+      {% for field in [form.hostname, form.ip, form.hospital_id, form.product_id, form.description, form.rustdesk_id] %}
+      <div class="mb-4">
+        <label class="block text-sm font-medium text-slate-700 mb-1.5">{{ field.label.text }}</label>
+        {{ field(class="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary") }}
+        {% if field.errors %}<p class="text-red-500 text-xs mt-1">{{ field.errors[0] }}</p>{% endif %}
+      </div>
+      {% endfor %}
+      <div class="flex gap-3">
+        <button type="submit" class="bg-primary hover:bg-primary-dark text-white font-semibold px-6 py-2.5 rounded-lg text-sm transition-colors">Save Server</button>
+        <a href="{{ url_for('admin.monitored_servers') }}" class="text-slate-500 hover:text-slate-800 text-sm py-2.5 transition-colors">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
