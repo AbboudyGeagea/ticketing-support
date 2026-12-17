@@ -77,6 +77,12 @@ class Config:
     USE_BUNDLED_CSS = os.environ.get("USE_BUNDLED_CSS", "false").lower() == "true"
 
     # Session / cookie security
+    # Browsers share cookies between ports, so another Flask app on the same host
+    # overwrites "session" and login fails with "CSRF session token is missing".
+    # Set a prefix when that applies. Changing it signs everyone out once.
+    _cookie_prefix = os.environ.get("COOKIE_PREFIX", "")
+    SESSION_COOKIE_NAME = _cookie_prefix + "session"
+    REMEMBER_COOKIE_NAME = _cookie_prefix + "remember_token"
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
     # Set SECURE_COOKIES=true in production (behind HTTPS/Nginx)
